@@ -1,0 +1,18 @@
+# Counting Fun!
+
+A simple, single-file toddler counting game built with plain HTML, CSS, and JavaScript — ready to host directly on GitHub Pages.
+
+## Features
+
+- **12 cute custom SVG objects** (apples, ducks, stars, strawberries, fish, balloons, flowers, ladybugs, cupcakes, frogs, rockets, butterflies)
+- **Tap-to-count helper**: toddlers can tap each object to bounce it, hear a rising xylophone chime + spoken number, and see a numbered badge
+- **Adjustable max number (2 to 20)** via the top-left `1–5` pill (slider, `−`/`+` stepper, and quick presets `1–3`, `1–5`, `1–10`, `1–15`, `1–20`), saved in `localStorage`
+- **Choice count option**: 2 (Easy), 3, or 4 big tactile number buttons
+- **Celebration feedback**: confetti bursts, dancing objects, marimba fanfare, cheerful spoken praise, and a persistent star counter
+- **Mobile-first design**: fits cleanly on phones with no scrolling, safe-area insets, and large touch targets
+
+## Hosting on GitHub Pages
+
+1. Open the repository **Settings → Pages**.
+2. Under **Source**, choose **Deploy from a branch**, select `main` and `/ (root)`.
+3. Click **Save** and open `https://dsspiegel.github.io/counting-fun-agy/`.
