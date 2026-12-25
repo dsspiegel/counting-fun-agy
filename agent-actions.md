@@ -37,3 +37,29 @@ Built, tested on mobile and desktop viewports, and pushed the single-file toddle
 ### Next Steps
 - Enable GitHub Pages in repo Settings → Pages (`main`, `/ (root)`) to serve live at `https://dsspiegel.github.io/counting-fun-agy/`.
 
+---
+
+## 2026-12-25 10:13 AM PST; Antigravity (Gemini Helium (High))
+
+### Summary
+Diagnosed 404 on GitHub Pages URL (`has_pages: false`) and enabled GitHub Pages on `main` `/`.
+
+### Details
+- Confirmed `dsspiegel/counting-fun-agy` is public with `default_branch: main` but GitHub Pages was not yet enabled.
+- Enabled Pages via `gh api -X POST repos/dsspiegel/counting-fun-agy/pages` with `source[branch]=main` and `source[path]=/`, serving `https://dsspiegel.github.io/counting-fun-agy/` with `https_enforced: true`.
+- Verified Pages build finished (`status: "built"`) and `https://dsspiegel.github.io/counting-fun-agy/` returns `HTTP/2 200` (with `301` redirect from the URL without a trailing slash).
+
+---
+
+## 2026-12-25 10:15 AM PST; Antigravity (Gemini Helium (High))
+
+### Summary
+Converted the play URL in `README.md` from inline code into clickable Markdown hyperlinks and pushed to `main`.
+
+### Details
+- Added a prominent `**[Play Counting Fun!](https://dsspiegel.github.io/counting-fun-agy/)**` link at the top of `README.md`.
+- Replaced the backticked URL in the GitHub Pages section with a clickable link.
+
+
+
+

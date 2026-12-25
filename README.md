@@ -2,6 +2,8 @@
 
 A simple, single-file toddler counting game built with plain HTML, CSS, and JavaScript — ready to host directly on GitHub Pages.
 
+**[Play Counting Fun!](https://dsspiegel.github.io/counting-fun-agy/)**
+
 ## Features
 
 - **12 cute custom SVG objects** (apples, ducks, stars, strawberries, fish, balloons, flowers, ladybugs, cupcakes, frogs, rockets, butterflies)
@@ -15,4 +17,4 @@ A simple, single-file toddler counting game built with plain HTML, CSS, and Java
 
 1. Open the repository **Settings → Pages**.
 2. Under **Source**, choose **Deploy from a branch**, select `main` and `/ (root)`.
-3. Click **Save** and open `https://dsspiegel.github.io/counting-fun-agy/`.
+3. Click **Save** and open [https://dsspiegel.github.io/counting-fun-agy/](https://dsspiegel.github.io/counting-fun-agy/).
