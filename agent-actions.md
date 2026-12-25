@@ -120,6 +120,26 @@ Replaced browser Web Speech API with 40 bundled OpenAI TTS (`gpt-4o-mini-tts` / 
 - Note: pyenv Python 3.9.12 lacked SSL support (`unknown url type: https`), so ran the one-off generation script with Node v25 native `fetch` in `<appDataDir>/scratch/generate_audio.cjs` (not committed).
 - Verified `40 / 40` clips present, JS syntax OK, and tested on `390×844` in browser: `41/41` requests HTTP 200 (all 40 MP3s + document), 0 failed requests, 0 console errors, tap-to-count/wrong/correct/celebration/settings Test button all working cleanly.
 
+---
+
+## 2026-12-25 10:38 AM PST; Antigravity (Gemini Helium (High))
+
+### Summary
+Fixed stale celebration-banner timer, `count=5` `3+2` wrapping, WCAG AA contrast ratios, and `Escape` settings close behavior; verified on `375×667` and `1280×800` and pushed to `main`.
+
+### Details
+- Updated `index.html`:
+  - Tracked and cleared `bannerTimer` (the 260 ms celebration-banner `setTimeout`) in both `startRound()` and `openSettings()`, added a `if (!roundLocked) return;` guard, and restored the banner if settings close without restarting an already-won round.
+  - Updated `computeObjectSize()` to wrap `count=5` as `3+2` (`cols = 3`), measure the stage's borderless inner box (`clientWidth - 24` / `clientHeight - 28`), and apply an exact `objectsGrid.style.maxWidth` so 5 objects stay centered as `3+2` on both mobile (`93px` at `375×667`) and desktop (`1280px` wide -> `128px`).
+  - Updated palette for strict WCAG AA contrast (`>= 4.5:1`):
+    - Active preset chip: `#352F44` on `#FFB703` (`7.33:1`)
+    - Teal (`--accent-mint`, Next button, badges, correct choice, active switch): `#FFFFFF` on `#0E7F74` (`4.88:1`)
+    - Choice buttons: red `#FFFFFF` on `#D93843` (`4.57:1`), blue `#FFFFFF` on `#1F74BA` (`4.92:1`), yellow `#352F44` on `#FFB703` (`7.33:1`), purple `#FFFFFF` on `#8A4FD6` (`5.04:1`)
+  - Extracted `closeSettingsFromUI()` and reused it for `Escape`, close, Done, and backdrop clicks so `Escape` no longer restarts the round when nothing changed.
+  - Noted that the earlier review items on `setTimeout` `speak()` (iOS Safari) and the non-English voice filter were already superseded by commit `3c5ea9f` (bundled Web Audio MP3 clips).
+- Verified JS syntax via Node and browser checks (`375×667` + `1280×800`): 5 objects wrap as `3+2` (`93px` mobile, `128px` desktop), `Escape` keeps current round intact, immediate `Enter` (53 ms after win) keeps celebration banner hidden after 450 ms, `41/41` requests HTTP 200, and 0 console errors.
+
+
 
 
 
