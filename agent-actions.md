@@ -60,6 +60,37 @@ Converted the play URL in `README.md` from inline code into clickable Markdown h
 - Added a prominent `**[Play Counting Fun!](https://dsspiegel.github.io/counting-fun-agy/)**` link at the top of `README.md`.
 - Replaced the backticked URL in the GitHub Pages section with a clickable link.
 
+---
+
+## 2026-12-25 10:21 AM PST; Antigravity (Gemini Helium (High))
+
+### Summary
+Explained why the browser Web Speech API voice sounds robotic and offered improvement options.
+
+### Details
+- Identified key causes in `index.html` (`pickVoice()` and `speak()`, lines 1291–1321):
+  - Pitch shifting (`pitch = 1.15–1.18`) and slightly slowed rate (`0.92–0.95`) introduce robotic/metallic artifacts on browser TTS engines.
+  - `pickVoice()` matches compact/legacy names (`Samantha`, etc.) before checking for higher-quality `Enhanced`/`Premium`/`Natural`/`Neural` voices.
+  - Browser `speechSynthesis` inherently varies by device/OS and cannot match recorded or neural cloud voices without external audio files or user-installed voices.
+- Presented practical fix options without modifying code yet.
+
+---
+
+## 2026-12-25 10:24 AM PST; Antigravity (Gemini Helium (High))
+
+### Summary
+Improved Web Speech API voice quality with natural pitch/rate, smart voice ranking, and a voice picker + Test button in Grown-Up Settings; verified on `390×844` and pushed to `main`.
+
+### Details
+- Updated `index.html`:
+  - Removed pitch/rate warping (defaulted all `speak()` calls to `rate = 1.0`, `pitch = 1.0`) and matched `utter.lang` to the selected voice's `lang` to avoid fallback glitches.
+  - Added `scoreVoice()` ranking prioritizing `Premium`/`Natural`/`Neural` > `Enhanced`/`Multilingual`/`Online` > `Google` > warmer English voices, while filtering out robotic/novelty macOS/iOS voices (`Zarvox`, `Fred`, Eloquence voices, etc.).
+  - Added a persisted **Voice** `<select>` dropdown (`settings.voiceName`) and **Test** button inside Grown-Up Settings, plus a contextual tip when no Enhanced/Premium/Natural/Google voice is installed on the device.
+  - Added `max-height: 90dvh; overflow-y: auto` on `.sheet` so settings remain scrollable on very short viewports.
+- Verified JS syntax via Node and checked the Grown-Up Settings sheet on `390×844`: `Auto (Samantha)` selector, `Test` button, and helper tip fit cleanly with zero overflow and zero console errors.
+
+
+
 
 
 

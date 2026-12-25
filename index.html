@@ -480,6 +480,8 @@
     .sheet {
       width: 100%;
       max-width: 520px;
+      max-height: 90dvh;
+      overflow-y: auto;
       background: #FFFDF8;
       border-radius: 30px 30px 0 0;
       padding: 20px 22px max(24px, env(safe-area-inset-bottom));
@@ -488,7 +490,7 @@
       transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
       display: flex;
       flex-direction: column;
-      gap: 18px;
+      gap: 16px;
     }
 
     .modal-backdrop.open .sheet {
@@ -709,6 +711,60 @@
       transform: translateX(24px);
     }
 
+    .voice-picker-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .voice-picker-row.disabled {
+      opacity: 0.45;
+      pointer-events: none;
+    }
+
+    .voice-select {
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 40px;
+      padding: 0 10px;
+      border: 2px solid #EBDAC2;
+      border-radius: 12px;
+      background: #FFF9EF;
+      color: var(--ink);
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .voice-test-btn {
+      flex: 0 0 auto;
+      height: 40px;
+      padding: 0 14px;
+      border: 2px solid #C5E2F6;
+      border-radius: 12px;
+      background: #E9F7FF;
+      color: #1D75B2;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      box-shadow: 0 3px 0 #C5E2F6;
+    }
+
+    .voice-test-btn:active {
+      transform: translateY(2px);
+      box-shadow: 0 1px 0 #C5E2F6;
+    }
+
+    .voice-tip {
+      margin: -4px 0 0;
+      font-size: 12px;
+      line-height: 1.35;
+      color: var(--ink-soft);
+      font-weight: 600;
+    }
+
     .done-btn {
       width: 100%;
       height: 52px;
@@ -906,6 +962,13 @@
           <span>Read Numbers Aloud</span>
           <button id="voice-switch" class="switch" type="button" role="switch" aria-checked="true" aria-label="Read numbers aloud"></button>
         </div>
+        <div id="voice-picker-row" class="voice-picker-row">
+          <select id="voice-select" class="voice-select" aria-label="Choose voice">
+            <option value="">Voice: Auto (Best)</option>
+          </select>
+          <button id="voice-test-btn" class="voice-test-btn" type="button">Test</button>
+        </div>
+        <p id="voice-tip" class="voice-tip" style="display:none"></p>
       </div>
 
       <button id="done-settings-btn" class="done-btn" type="button">Play!</button>
@@ -1143,6 +1206,7 @@
         choiceCount: 3,
         sfx: true,
         voice: true,
+        voiceName: '',
         stars: 0
       };
 
@@ -1156,6 +1220,7 @@
             choiceCount: [2, 3, 4].includes(Number(parsed.choiceCount)) ? Number(parsed.choiceCount) : 3,
             sfx: parsed.sfx !== false,
             voice: parsed.voice !== false,
+            voiceName: typeof parsed.voiceName === 'string' ? parsed.voiceName : '',
             stars: Math.max(0, Math.floor(Number(parsed.stars) || 0))
           };
         } catch {
@@ -1216,6 +1281,10 @@
       const choicesToggle = document.getElementById('choices-toggle');
       const sfxSwitch = document.getElementById('sfx-switch');
       const voiceSwitch = document.getElementById('voice-switch');
+      const voicePickerRow = document.getElementById('voice-picker-row');
+      const voiceSelect = document.getElementById('voice-select');
+      const voiceTestBtn = document.getElementById('voice-test-btn');
+      const voiceTip = document.getElementById('voice-tip');
 
       // ---------- Web Audio API (Warm Marimba / Chime) ----------
       const SCALE_FREQS = [
@@ -1288,32 +1357,110 @@
         playTone(580, 0.09, 'sine', 0.11, 0);
       }
 
-      // ---------- Web Speech API ----------
+      // ---------- Web Speech API (Natural Voice Ranking + Picker) ----------
+      const NOVELTY_VOICE_RE = /\b(Zarvox|Trinoids|Whisper|Bad News|Good News|Bells|Boing|Bubbles|Cellos|Deranged|Hysterical|Organ|Albert|Bahh|Jester|Kathy|Ralph|Wobble|Superstar|Fred|Junior|Rocko|Sandy|Shelley|Reed|Grandma|Grandpa|Eddy|Flo|Jacques)\b/i;
+
+      let availableEnglishVoices = [];
       let preferredVoice = null;
+
+      function scoreVoice(v) {
+        const name = v.name || '';
+        const lang = v.lang || '';
+        if (NOVELTY_VOICE_RE.test(name)) return -1000;
+        let score = 0;
+        // Prefer high-quality neural / enhanced / premium voices first
+        if (/Premium|Natural|Neural/i.test(name)) score += 120;
+        else if (/Enhanced|Multilingual|Online/i.test(name)) score += 90;
+        else if (/Google US English/i.test(name)) score += 75;
+        else if (/Google UK English Female/i.test(name)) score += 68;
+        else if (/Google/i.test(name)) score += 55;
+        // Mild preference for warmer English voice families
+        if (/\b(Ava|Zoe|Nicky|Allison|Aria|Ana|Jenny|Nova|Samantha|Karen|Moira|Tessa|Serena)\b/i.test(name)) {
+          score += 20;
+        }
+        if (/^en[-_]US$/i.test(lang)) score += 12;
+        else if (/^en[-_](GB|AU|CA|IE|NZ)$/i.test(lang)) score += 6;
+        // Slightly prefer non-local neural streams when paired with Natural/Google
+        if (!v.localService && /Natural|Neural|Google/i.test(name)) score += 15;
+        return score;
+      }
+
+      function populateVoiceSelect() {
+        if (!voiceSelect) return;
+        const currentVal = settings.voiceName || '';
+        voiceSelect.innerHTML = '';
+
+        const autoOpt = document.createElement('option');
+        autoOpt.value = '';
+        autoOpt.textContent = availableEnglishVoices.length
+          ? `Auto (${availableEnglishVoices[0].name})`
+          : 'Auto (Best Available)';
+        voiceSelect.appendChild(autoOpt);
+
+        availableEnglishVoices.forEach(v => {
+          const opt = document.createElement('option');
+          opt.value = v.name;
+          opt.textContent = `${v.name} · ${v.lang}`;
+          voiceSelect.appendChild(opt);
+        });
+
+        const hasSaved = availableEnglishVoices.some(v => v.name === currentVal);
+        voiceSelect.value = hasSaved ? currentVal : '';
+
+        if (voiceTip) {
+          const hasHighQuality = availableEnglishVoices.some(v => /Premium|Enhanced|Natural|Neural|Google/i.test(v.name));
+          if (!hasHighQuality && availableEnglishVoices.length > 0) {
+            voiceTip.textContent = 'Tip: On iPhone/Mac, download an Enhanced or Premium voice in Settings → Accessibility → Spoken Content → Voices for a much warmer sound.';
+            voiceTip.style.display = 'block';
+          } else {
+            voiceTip.style.display = 'none';
+          }
+        }
+      }
+
       function pickVoice() {
-        if (!('speechSynthesis' in window)) return;
+        if (!('speechSynthesis' in window)) {
+          if (voicePickerRow) voicePickerRow.style.display = 'none';
+          return;
+        }
         const voices = window.speechSynthesis.getVoices() || [];
-        preferredVoice =
-          voices.find(v => /en[-_]US/i.test(v.lang) && /Samantha|Ava|Zoe|Nicky|Google US English/i.test(v.name)) ||
-          voices.find(v => /en[-_]US/i.test(v.lang)) ||
-          voices.find(v => /^en/i.test(v.lang)) ||
-          null;
+        availableEnglishVoices = voices
+          .filter(v => /^en\b/i.test(v.lang) && !NOVELTY_VOICE_RE.test(v.name || ''))
+          .sort((a, b) => scoreVoice(b) - scoreVoice(a));
+
+        if (settings.voiceName) {
+          preferredVoice =
+            availableEnglishVoices.find(v => v.name === settings.voiceName) ||
+            voices.find(v => v.name === settings.voiceName) ||
+            availableEnglishVoices[0] ||
+            null;
+        } else {
+          preferredVoice =
+            availableEnglishVoices[0] ||
+            voices.find(v => /^en\b/i.test(v.lang)) ||
+            null;
+        }
+        populateVoiceSelect();
       }
       if ('speechSynthesis' in window) {
         pickVoice();
         window.speechSynthesis.onvoiceschanged = pickVoice;
       }
 
-      function speak(text, rate = 0.94, pitch = 1.15) {
+      function speak(text, rate = 1.0, pitch = 1.0) {
         if (!settings.voice || !('speechSynthesis' in window)) return;
         try {
           window.speechSynthesis.cancel();
           const utter = new SpeechSynthesisUtterance(text);
-          if (preferredVoice) utter.voice = preferredVoice;
-          utter.lang = 'en-US';
+          if (preferredVoice) {
+            utter.voice = preferredVoice;
+            utter.lang = preferredVoice.lang || 'en-US';
+          } else {
+            utter.lang = 'en-US';
+          }
           utter.rate = rate;
           utter.pitch = pitch;
-          utter.volume = 0.95;
+          utter.volume = 1.0;
           window.speechSynthesis.speak(utter);
         } catch {
           // speech synthesis optional
@@ -1551,7 +1698,7 @@
         });
 
         if (announce) {
-          speak(`How many ${currentObj.plural}?`, 0.92, 1.12);
+          speak(`How many ${currentObj.plural}?`);
         }
       }
 
@@ -1569,7 +1716,7 @@
           badge.textContent = String(countSoFar);
           btn.appendChild(badge);
           playCountNote(countSoFar);
-          speak(NUMBER_WORDS[countSoFar] || String(countSoFar), 1.0, 1.18);
+          speak(NUMBER_WORDS[countSoFar] || String(countSoFar));
 
           if (countSoFar === targetCount) {
             countHint.textContent = `That's ${countSoFar}! Tap the number ${countSoFar}!`;
@@ -1581,7 +1728,7 @@
           const badge = btn.querySelector('.count-badge');
           const num = badge ? Number(badge.textContent) : 1;
           playCountNote(num);
-          speak(NUMBER_WORDS[num] || String(num), 1.0, 1.18);
+          speak(NUMBER_WORDS[num] || String(num));
         }
 
         // Retrigger bounce animation
@@ -1621,7 +1768,7 @@
           playFanfare();
           const noun = targetCount === 1 ? currentObj.singular : currentObj.plural;
           const praise = PRAISE_WORDS[Math.floor(Math.random() * PRAISE_WORDS.length)];
-          speak(`${praise} ${NUMBER_WORDS[targetCount]} ${noun}!`, 0.95, 1.18);
+          speak(`${praise} ${NUMBER_WORDS[targetCount]} ${noun}!`);
 
           // Confetti bursts from tapped button & stage center!
           const bRect = btn.getBoundingClientRect();
@@ -1644,13 +1791,13 @@
         } else {
           if (btn.classList.contains('wrong')) {
             playWrongBoop();
-            speak('Try again!', 0.94, 1.1);
+            speak('Try again!');
             return;
           }
           btn.classList.add('wrong');
           playWrongBoop();
           countHint.textContent = `Oops, not ${value}! Tap each one to count!`;
-          speak(`Not ${NUMBER_WORDS[value]}. Let's count!`, 0.94, 1.1);
+          speak(`Not ${NUMBER_WORDS[value]}. Let's count!`);
         }
       }
 
@@ -1673,6 +1820,9 @@
 
         sfxSwitch.setAttribute('aria-checked', String(settings.sfx));
         voiceSwitch.setAttribute('aria-checked', String(settings.voice));
+        if (voicePickerRow) {
+          voicePickerRow.classList.toggle('disabled', !settings.voice);
+        }
 
         const anySoundOn = settings.sfx || settings.voice;
         soundBtn.classList.toggle('muted', !anySoundOn);
@@ -1692,6 +1842,7 @@
 
       function openSettings() {
         clearTimeout(advanceTimer);
+        pickVoice();
         syncUI();
         settingsModal.classList.add('open');
         settingsModal.setAttribute('aria-hidden', 'false');
@@ -1773,7 +1924,19 @@
         settings.voice = !settings.voice;
         saveSettings();
         syncUI();
-        if (settings.voice) speak('Hello!', 1.0, 1.18);
+        if (settings.voice) speak('Hello!');
+      });
+
+      voiceSelect.addEventListener('change', (e) => {
+        settings.voiceName = e.target.value;
+        saveSettings();
+        pickVoice();
+        if (settings.voice) speak('One, two, three! Yay!');
+      });
+
+      voiceTestBtn.addEventListener('click', () => {
+        ensureAudio();
+        if (settings.voice) speak('One, two, three! Yay!');
       });
 
       soundBtn.addEventListener('click', () => {
@@ -1792,7 +1955,7 @@
       promptBtn.addEventListener('click', () => {
         ensureAudio();
         playPopClick();
-        speak(`How many ${currentObj.plural}?`, 0.92, 1.14);
+        speak(`How many ${currentObj.plural}?`);
       });
 
       nextBtn.addEventListener('click', () => {
