@@ -711,45 +711,25 @@
       transform: translateX(24px);
     }
 
-    .voice-picker-row {
+    .voice-controls {
       display: flex;
       align-items: center;
-      gap: 8px;
-    }
-
-    .voice-picker-row.disabled {
-      opacity: 0.45;
-      pointer-events: none;
-    }
-
-    .voice-select {
-      flex: 1 1 auto;
-      min-width: 0;
-      height: 40px;
-      padding: 0 10px;
-      border: 2px solid #EBDAC2;
-      border-radius: 12px;
-      background: #FFF9EF;
-      color: var(--ink);
-      font-family: inherit;
-      font-size: 14px;
-      font-weight: 700;
-      cursor: pointer;
+      gap: 10px;
     }
 
     .voice-test-btn {
       flex: 0 0 auto;
-      height: 40px;
-      padding: 0 14px;
+      height: 32px;
+      padding: 0 12px;
       border: 2px solid #C5E2F6;
-      border-radius: 12px;
+      border-radius: 999px;
       background: #E9F7FF;
       color: #1D75B2;
       font-family: inherit;
-      font-size: 14px;
+      font-size: 13px;
       font-weight: 800;
       cursor: pointer;
-      box-shadow: 0 3px 0 #C5E2F6;
+      box-shadow: 0 2px 0 #C5E2F6;
     }
 
     .voice-test-btn:active {
@@ -757,12 +737,9 @@
       box-shadow: 0 1px 0 #C5E2F6;
     }
 
-    .voice-tip {
-      margin: -4px 0 0;
-      font-size: 12px;
-      line-height: 1.35;
-      color: var(--ink-soft);
-      font-weight: 600;
+    .voice-test-btn:disabled {
+      opacity: 0.4;
+      cursor: default;
     }
 
     .done-btn {
@@ -960,15 +937,11 @@
         </div>
         <div class="toggle-row">
           <span>Read Numbers Aloud</span>
-          <button id="voice-switch" class="switch" type="button" role="switch" aria-checked="true" aria-label="Read numbers aloud"></button>
+          <div class="voice-controls">
+            <button id="voice-test-btn" class="voice-test-btn" type="button">Test</button>
+            <button id="voice-switch" class="switch" type="button" role="switch" aria-checked="true" aria-label="Read numbers aloud"></button>
+          </div>
         </div>
-        <div id="voice-picker-row" class="voice-picker-row">
-          <select id="voice-select" class="voice-select" aria-label="Choose voice">
-            <option value="">Voice: Auto (Best)</option>
-          </select>
-          <button id="voice-test-btn" class="voice-test-btn" type="button">Test</button>
-        </div>
-        <p id="voice-tip" class="voice-tip" style="display:none"></p>
       </div>
 
       <button id="done-settings-btn" class="done-btn" type="button">Play!</button>
@@ -1206,7 +1179,6 @@
         choiceCount: 3,
         sfx: true,
         voice: true,
-        voiceName: '',
         stars: 0
       };
 
@@ -1220,7 +1192,6 @@
             choiceCount: [2, 3, 4].includes(Number(parsed.choiceCount)) ? Number(parsed.choiceCount) : 3,
             sfx: parsed.sfx !== false,
             voice: parsed.voice !== false,
-            voiceName: typeof parsed.voiceName === 'string' ? parsed.voiceName : '',
             stars: Math.max(0, Math.floor(Number(parsed.stars) || 0))
           };
         } catch {
@@ -1281,10 +1252,7 @@
       const choicesToggle = document.getElementById('choices-toggle');
       const sfxSwitch = document.getElementById('sfx-switch');
       const voiceSwitch = document.getElementById('voice-switch');
-      const voicePickerRow = document.getElementById('voice-picker-row');
-      const voiceSelect = document.getElementById('voice-select');
       const voiceTestBtn = document.getElementById('voice-test-btn');
-      const voiceTip = document.getElementById('voice-tip');
 
       // ---------- Web Audio API (Warm Marimba / Chime) ----------
       const SCALE_FREQS = [
@@ -1298,8 +1266,7 @@
         1046.50 // C6
       ];
 
-      function ensureAudio() {
-        if (!settings.sfx) return null;
+      function getAudioCtx() {
         if (!audioCtx) {
           const AC = window.AudioContext || window.webkitAudioContext;
           if (!AC) return null;
@@ -1311,8 +1278,14 @@
         return audioCtx;
       }
 
+      function ensureAudio() {
+        if (!settings.sfx && !settings.voice) return null;
+        return getAudioCtx();
+      }
+
       function playTone(freq, duration = 0.24, type = 'triangle', volume = 0.18, delay = 0) {
-        const ctx = ensureAudio();
+        if (!settings.sfx) return;
+        const ctx = getAudioCtx();
         if (!ctx) return;
         const now = ctx.currentTime + delay;
         const osc = ctx.createOscillator();
@@ -1357,114 +1330,143 @@
         playTone(580, 0.09, 'sine', 0.11, 0);
       }
 
-      // ---------- Web Speech API (Natural Voice Ranking + Picker) ----------
-      const NOVELTY_VOICE_RE = /\b(Zarvox|Trinoids|Whisper|Bad News|Good News|Bells|Boing|Bubbles|Cellos|Deranged|Hysterical|Organ|Albert|Bahh|Jester|Kathy|Ralph|Wobble|Superstar|Fred|Junior|Rocko|Sandy|Shelley|Reed|Grandma|Grandpa|Eddy|Flo|Jacques)\b/i;
+      // ---------- Bundled Warm Neural Voice Clips (audio/*.mp3) ----------
+      const AUDIO_DIR = 'audio/';
+      const audioBufferCache = new Map(); // clipName -> { buffer, startOffset, endDuration }
+      const rawBytesCache = new Map();    // clipName -> Promise<ArrayBuffer|null>
+      let activeVoiceSources = [];
+      let activeFallbackAudio = null;
+      let voiceSequenceId = 0;
 
-      let availableEnglishVoices = [];
-      let preferredVoice = null;
-
-      function scoreVoice(v) {
-        const name = v.name || '';
-        const lang = v.lang || '';
-        if (NOVELTY_VOICE_RE.test(name)) return -1000;
-        let score = 0;
-        // Prefer high-quality neural / enhanced / premium voices first
-        if (/Premium|Natural|Neural/i.test(name)) score += 120;
-        else if (/Enhanced|Multilingual|Online/i.test(name)) score += 90;
-        else if (/Google US English/i.test(name)) score += 75;
-        else if (/Google UK English Female/i.test(name)) score += 68;
-        else if (/Google/i.test(name)) score += 55;
-        // Mild preference for warmer English voice families
-        if (/\b(Ava|Zoe|Nicky|Allison|Aria|Ana|Jenny|Nova|Samantha|Karen|Moira|Tessa|Serena)\b/i.test(name)) {
-          score += 20;
-        }
-        if (/^en[-_]US$/i.test(lang)) score += 12;
-        else if (/^en[-_](GB|AU|CA|IE|NZ)$/i.test(lang)) score += 6;
-        // Slightly prefer non-local neural streams when paired with Natural/Google
-        if (!v.localService && /Natural|Neural|Google/i.test(name)) score += 15;
-        return score;
+      function fetchClipBytes(clipName) {
+        if (rawBytesCache.has(clipName)) return rawBytesCache.get(clipName);
+        const promise = fetch(`${AUDIO_DIR}${clipName}.mp3`)
+          .then(res => (res.ok ? res.arrayBuffer() : null))
+          .catch(() => null);
+        rawBytesCache.set(clipName, promise);
+        return promise;
       }
 
-      function populateVoiceSelect() {
-        if (!voiceSelect) return;
-        const currentVal = settings.voiceName || '';
-        voiceSelect.innerHTML = '';
+      function trimSilenceBounds(buffer) {
+        const data = buffer.getChannelData(0);
+        const len = data.length;
+        const sr = buffer.sampleRate;
+        const threshold = 0.008; // ~-42 dB
+        let start = 0;
+        let end = len - 1;
+        while (start < len && Math.abs(data[start]) < threshold) start++;
+        while (end > start && Math.abs(data[end]) < threshold) end--;
+        const startOffset = Math.max(0, start / sr - 0.02);
+        const endPos = Math.min(buffer.duration, end / sr + 0.08);
+        return {
+          startOffset,
+          endDuration: Math.max(0.15, endPos - startOffset)
+        };
+      }
 
-        const autoOpt = document.createElement('option');
-        autoOpt.value = '';
-        autoOpt.textContent = availableEnglishVoices.length
-          ? `Auto (${availableEnglishVoices[0].name})`
-          : 'Auto (Best Available)';
-        voiceSelect.appendChild(autoOpt);
+      async function getDecodedClip(clipName) {
+        if (audioBufferCache.has(clipName)) return audioBufferCache.get(clipName);
+        const ctx = getAudioCtx();
+        if (!ctx) return null;
+        const bytes = await fetchClipBytes(clipName);
+        if (!bytes) return null;
+        try {
+          const decoded = await ctx.decodeAudioData(bytes.slice(0));
+          const bounds = trimSilenceBounds(decoded);
+          const entry = { buffer: decoded, ...bounds };
+          audioBufferCache.set(clipName, entry);
+          return entry;
+        } catch {
+          return null;
+        }
+      }
 
-        availableEnglishVoices.forEach(v => {
-          const opt = document.createElement('option');
-          opt.value = v.name;
-          opt.textContent = `${v.name} · ${v.lang}`;
-          voiceSelect.appendChild(opt);
+      function stopVoice() {
+        voiceSequenceId += 1;
+        activeVoiceSources.forEach(src => {
+          try { src.stop(); } catch {}
         });
+        activeVoiceSources = [];
+        if (activeFallbackAudio) {
+          try {
+            activeFallbackAudio.pause();
+            activeFallbackAudio.currentTime = 0;
+          } catch {}
+          activeFallbackAudio = null;
+        }
+        if ('speechSynthesis' in window) {
+          try { window.speechSynthesis.cancel(); } catch {}
+        }
+      }
 
-        const hasSaved = availableEnglishVoices.some(v => v.name === currentVal);
-        voiceSelect.value = hasSaved ? currentVal : '';
-
-        if (voiceTip) {
-          const hasHighQuality = availableEnglishVoices.some(v => /Premium|Enhanced|Natural|Neural|Google/i.test(v.name));
-          if (!hasHighQuality && availableEnglishVoices.length > 0) {
-            voiceTip.textContent = 'Tip: On iPhone/Mac, download an Enhanced or Premium voice in Settings → Accessibility → Spoken Content → Voices for a much warmer sound.';
-            voiceTip.style.display = 'block';
-          } else {
-            voiceTip.style.display = 'none';
+      function fallbackSpeak(clipName, fallbackText) {
+        try {
+          const a = new Audio(`${AUDIO_DIR}${clipName}.mp3`);
+          activeFallbackAudio = a;
+          a.play().catch(() => {
+            if (!fallbackText || !('speechSynthesis' in window)) return;
+            const utter = new SpeechSynthesisUtterance(fallbackText);
+            utter.lang = 'en-US';
+            window.speechSynthesis.speak(utter);
+          });
+        } catch {
+          if (fallbackText && 'speechSynthesis' in window) {
+            const utter = new SpeechSynthesisUtterance(fallbackText);
+            utter.lang = 'en-US';
+            window.speechSynthesis.speak(utter);
           }
         }
       }
 
-      function pickVoice() {
-        if (!('speechSynthesis' in window)) {
-          if (voicePickerRow) voicePickerRow.style.display = 'none';
+      async function playVoiceSequence(items) {
+        if (!settings.voice || !items.length) return;
+        stopVoice();
+        const mySeq = voiceSequenceId;
+        const ctx = getAudioCtx();
+        if (!ctx) {
+          fallbackSpeak(items[0].clip, items[0].text);
           return;
         }
-        const voices = window.speechSynthesis.getVoices() || [];
-        availableEnglishVoices = voices
-          .filter(v => /^en\b/i.test(v.lang) && !NOVELTY_VOICE_RE.test(v.name || ''))
-          .sort((a, b) => scoreVoice(b) - scoreVoice(a));
 
-        if (settings.voiceName) {
-          preferredVoice =
-            availableEnglishVoices.find(v => v.name === settings.voiceName) ||
-            voices.find(v => v.name === settings.voiceName) ||
-            availableEnglishVoices[0] ||
-            null;
-        } else {
-          preferredVoice =
-            availableEnglishVoices[0] ||
-            voices.find(v => /^en\b/i.test(v.lang)) ||
-            null;
+        // Decode all requested clips (already preloaded for snappy playback)
+        const entries = await Promise.all(items.map(it => getDecodedClip(it.clip)));
+        if (mySeq !== voiceSequenceId) return;
+
+        if (entries.some(e => !e)) {
+          fallbackSpeak(items[0].clip, items[0].text);
+          return;
         }
-        populateVoiceSelect();
-      }
-      if ('speechSynthesis' in window) {
-        pickVoice();
-        window.speechSynthesis.onvoiceschanged = pickVoice;
+
+        let offsetTime = ctx.currentTime + 0.01;
+        entries.forEach((entry, idx) => {
+          const src = ctx.createBufferSource();
+          src.buffer = entry.buffer;
+          src.connect(ctx.destination);
+          src.start(offsetTime, entry.startOffset, entry.endDuration);
+          activeVoiceSources.push(src);
+          src.onended = () => {
+            activeVoiceSources = activeVoiceSources.filter(s => s !== src);
+          };
+          const pauseAfter = items[idx].pauseAfter ?? 0.08;
+          offsetTime += entry.endDuration + pauseAfter;
+        });
       }
 
-      function speak(text, rate = 1.0, pitch = 1.0) {
-        if (!settings.voice || !('speechSynthesis' in window)) return;
-        try {
-          window.speechSynthesis.cancel();
-          const utter = new SpeechSynthesisUtterance(text);
-          if (preferredVoice) {
-            utter.voice = preferredVoice;
-            utter.lang = preferredVoice.lang || 'en-US';
-          } else {
-            utter.lang = 'en-US';
-          }
-          utter.rate = rate;
-          utter.pitch = pitch;
-          utter.volume = 1.0;
-          window.speechSynthesis.speak(utter);
-        } catch {
-          // speech synthesis optional
-        }
+      function playClip(clipName, fallbackText = '') {
+        playVoiceSequence([{ clip: clipName, text: fallbackText }]);
+      }
+
+      function preloadCoreAudio() {
+        const core = ['hello', 'try_again', 'not_that'];
+        for (let i = 0; i < PRAISE_WORDS.length; i++) core.push(`praise_${i}`);
+        for (let n = 1; n <= 5; n++) core.push(`num_${n}`);
+        core.forEach(name => fetchClipBytes(name));
+
+        // Gently preload the rest in the background
+        setTimeout(() => {
+          for (let n = 6; n <= 20; n++) fetchClipBytes(`num_${n}`);
+          OBJECTS.forEach(obj => fetchClipBytes(`ask_${obj.id}`));
+        }, 400);
       }
 
       // ---------- Confetti Canvas ----------
@@ -1697,8 +1699,10 @@
           choicesEl.appendChild(btn);
         });
 
+        // Ensure current round prompt clip is cached right away
+        fetchClipBytes(`ask_${currentObj.id}`);
         if (announce) {
-          speak(`How many ${currentObj.plural}?`);
+          playClip(`ask_${currentObj.id}`, `How many ${currentObj.plural}?`);
         }
       }
 
@@ -1716,7 +1720,7 @@
           badge.textContent = String(countSoFar);
           btn.appendChild(badge);
           playCountNote(countSoFar);
-          speak(NUMBER_WORDS[countSoFar] || String(countSoFar));
+          playClip(`num_${countSoFar}`, NUMBER_WORDS[countSoFar] || String(countSoFar));
 
           if (countSoFar === targetCount) {
             countHint.textContent = `That's ${countSoFar}! Tap the number ${countSoFar}!`;
@@ -1728,7 +1732,7 @@
           const badge = btn.querySelector('.count-badge');
           const num = badge ? Number(badge.textContent) : 1;
           playCountNote(num);
-          speak(NUMBER_WORDS[num] || String(num));
+          playClip(`num_${num}`, NUMBER_WORDS[num] || String(num));
         }
 
         // Retrigger bounce animation
@@ -1764,11 +1768,15 @@
           void starCounter.offsetWidth;
           starCounter.classList.add('bump');
 
-          // Audio + Speech celebration
+          // Audio + warm voice celebration ("Yay! Five!")
           playFanfare();
           const noun = targetCount === 1 ? currentObj.singular : currentObj.plural;
-          const praise = PRAISE_WORDS[Math.floor(Math.random() * PRAISE_WORDS.length)];
-          speak(`${praise} ${NUMBER_WORDS[targetCount]} ${noun}!`);
+          const praiseIdx = Math.floor(Math.random() * PRAISE_WORDS.length);
+          const praise = PRAISE_WORDS[praiseIdx];
+          playVoiceSequence([
+            { clip: `praise_${praiseIdx}`, text: praise, pauseAfter: 0.06 },
+            { clip: `num_${targetCount}`, text: NUMBER_WORDS[targetCount] }
+          ]);
 
           // Confetti bursts from tapped button & stage center!
           const bRect = btn.getBoundingClientRect();
@@ -1791,13 +1799,13 @@
         } else {
           if (btn.classList.contains('wrong')) {
             playWrongBoop();
-            speak('Try again!');
+            playClip('try_again', 'Try again!');
             return;
           }
           btn.classList.add('wrong');
           playWrongBoop();
           countHint.textContent = `Oops, not ${value}! Tap each one to count!`;
-          speak(`Not ${NUMBER_WORDS[value]}. Let's count!`);
+          playClip('not_that', "Hmm, let's count them together!");
         }
       }
 
@@ -1820,8 +1828,8 @@
 
         sfxSwitch.setAttribute('aria-checked', String(settings.sfx));
         voiceSwitch.setAttribute('aria-checked', String(settings.voice));
-        if (voicePickerRow) {
-          voicePickerRow.classList.toggle('disabled', !settings.voice);
+        if (voiceTestBtn) {
+          voiceTestBtn.disabled = !settings.voice;
         }
 
         const anySoundOn = settings.sfx || settings.voice;
@@ -1842,7 +1850,6 @@
 
       function openSettings() {
         clearTimeout(advanceTimer);
-        pickVoice();
         syncUI();
         settingsModal.classList.add('open');
         settingsModal.setAttribute('aria-hidden', 'false');
@@ -1924,19 +1931,17 @@
         settings.voice = !settings.voice;
         saveSettings();
         syncUI();
-        if (settings.voice) speak('Hello!');
-      });
-
-      voiceSelect.addEventListener('change', (e) => {
-        settings.voiceName = e.target.value;
-        saveSettings();
-        pickVoice();
-        if (settings.voice) speak('One, two, three! Yay!');
+        if (settings.voice) {
+          ensureAudio();
+          playClip('hello', 'One, two, three! Yay!');
+        } else {
+          stopVoice();
+        }
       });
 
       voiceTestBtn.addEventListener('click', () => {
         ensureAudio();
-        if (settings.voice) speak('One, two, three! Yay!');
+        if (settings.voice) playClip('hello', 'One, two, three! Yay!');
       });
 
       soundBtn.addEventListener('click', () => {
@@ -1946,16 +1951,17 @@
         saveSettings();
         syncUI();
         if (!anyOn) {
+          ensureAudio();
           playPopClick();
-        } else if ('speechSynthesis' in window) {
-          window.speechSynthesis.cancel();
+        } else {
+          stopVoice();
         }
       });
 
       promptBtn.addEventListener('click', () => {
         ensureAudio();
         playPopClick();
-        speak(`How many ${currentObj.plural}?`);
+        playClip(`ask_${currentObj.id}`, `How many ${currentObj.plural}?`);
       });
 
       nextBtn.addEventListener('click', () => {
@@ -1983,6 +1989,7 @@
       });
 
       // ---------- Boot ----------
+      preloadCoreAudio();
       syncUI();
       startRound(false);
     })();

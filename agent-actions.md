@@ -89,6 +89,39 @@ Improved Web Speech API voice quality with natural pitch/rate, smart voice ranki
   - Added `max-height: 90dvh; overflow-y: auto` on `.sheet` so settings remain scrollable on very short viewports.
 - Verified JS syntax via Node and checked the Grown-Up Settings sheet on `390×844`: `Auto (Samantha)` selector, `Test` button, and helper tip fit cleanly with zero overflow and zero console errors.
 
+---
+
+## 2026-12-25 10:25 AM PST; Antigravity (Gemini Helium (High))
+
+### Summary
+Confirmed only compact macOS voices are available locally and asked whether to switch from Web Speech API to bundled neural MP3 audio clips.
+
+### Details
+- Verified macOS `say -v '?'` only lists compact/Eloquence voices (no Enhanced/Premium voices downloaded).
+- Verified `OPENAI_API_KEY` and `GEMINI_API_KEY` are available in the environment (values not inspected or printed).
+- Proposed generating ~40 tiny warm neural MP3 clips into `audio/` in the repo so every device gets natural, cheerful speech (leaving no API keys in client code).
+
+---
+
+## 2026-12-25 10:34 AM PST; Antigravity (Gemini Helium (High))
+
+### Summary
+Replaced browser Web Speech API with 40 bundled OpenAI TTS (`gpt-4o-mini-tts` / `coral`) MP3 clips in `audio/` played via Web Audio API with automatic silence trimming, verified on `390×844`, and pushed to `main`.
+
+### Details
+- Generated 40 warm preschool-teacher-style MP3 clips into `audio/` (~1.22 MB total): `num_1..20.mp3`, `ask_<id>.mp3` (12 objects), `praise_0..4.mp3`, `try_again.mp3`, `not_that.mp3`, and `hello.mp3`.
+- Spot-checked generated clips (`num_4.mp3`, `ask_strawberry.mp3`) — clear, cheerful, warm delivery with zero robotic artifacts.
+- Updated `index.html`:
+  - Decodes and caches MP3 clips into Web Audio `AudioBuffer`s for snappy zero-latency playback on iOS/Android, with `trimSilenceBounds()` trimming leading/trailing silence so praise + number sequences flow naturally.
+  - Separated `getAudioCtx()` from `settings.sfx` so voice clips still play when sound effects are muted.
+  - Added graceful fallback to `HTMLAudioElement` / `speechSynthesis` if fetching fails (e.g., `file://`).
+  - Simplified Grown-Up Settings back to `Fun Sound Effects` switch and `Read Numbers Aloud` switch + compact `Test` pill button (removed robotic browser voice dropdown/tip).
+- Updated `README.md` to document the bundled voice clips.
+- Note: pyenv Python 3.9.12 lacked SSL support (`unknown url type: https`), so ran the one-off generation script with Node v25 native `fetch` in `<appDataDir>/scratch/generate_audio.cjs` (not committed).
+- Verified `40 / 40` clips present, JS syntax OK, and tested on `390×844` in browser: `41/41` requests HTTP 200 (all 40 MP3s + document), 0 failed requests, 0 console errors, tap-to-count/wrong/correct/celebration/settings Test button all working cleanly.
+
+
+
 
 
 
