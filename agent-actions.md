@@ -139,6 +139,24 @@ Fixed stale celebration-banner timer, `count=5` `3+2` wrapping, WCAG AA contrast
   - Noted that the earlier review items on `setTimeout` `speak()` (iOS Safari) and the non-English voice filter were already superseded by commit `3c5ea9f` (bundled Web Audio MP3 clips).
 - Verified JS syntax via Node and browser checks (`375×667` + `1280×800`): 5 objects wrap as `3+2` (`93px` mobile, `128px` desktop), `Escape` keeps current round intact, immediate `Enter` (53 ms after win) keeps celebration banner hidden after 450 ms, `41/41` requests HTTP 200, and 0 console errors.
 
+---
+
+## 2026-12-25 10:49 AM PST; Antigravity (Gemini Helium (High))
+
+### Summary
+Cleaned up the remaining minor leftovers (README wording, fallback audio chaining, secondary contrast ratios, `advanceTimer` resume, modal focus trapping, and badge padding) and pushed to `main`.
+
+### Details
+- Updated `README.md` intro wording to reflect the bundled `audio/` folder rather than calling it strictly "single-file".
+- Updated `index.html`:
+  - Replaced single-clip `fallbackSpeak()` with `fallbackSpeakSequence()` so HTMLAudio/speechSynthesis fallback chains through all items in a sequence (e.g., praise + number) without truncation, respecting `voiceSequenceId` cancellation.
+  - Updated remaining secondary colors to WCAG AA contrast: celebration numeral `#BD4F00` (`4.82:1` on `#FFFDF8`), muted pill `#5E566B` on `#F4F1F8` (`6.22:1`, icon stroke `#5E566B` / fill `#B8AFC4`), and `--accent-sky` `#1F74BA` / `#155387` (`4.92:1` on `.done-btn`).
+  - Resumed `advanceTimer` (2400 ms) when closing settings without changes on an already-won round.
+  - Added modal focus trapping (`Tab`/`Shift+Tab` cycle inside `.sheet`), initial focus into `#close-settings-btn`, and focus restoration to the opener on close.
+  - Adjusted `.count-badge` (`top: 0; right: 0`) and `.stage` padding (`18px 16px`, updated `computeObjectSize` inner bounds `-32`/`-36`) to prevent badge clipping/overhang during bounces.
+- Verified JS syntax via Node and browser checks at `375×667`: focus trap (`Shift+Tab` ↔ `Tab` ↔ `Escape` back to `#range-btn`), crisp muted pill icon, celebration numeral `#BD4F00`, `advanceTimer` auto-advancing cleanly ~2.2–2.4 s after closing settings on a won round, `41/41` HTTP 200 responses, and 0 console errors.
+
+
 
 
 

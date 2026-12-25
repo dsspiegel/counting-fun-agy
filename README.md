@@ -1,6 +1,6 @@
 # Counting Fun!
 
-A simple, single-file toddler counting game built with plain HTML, CSS, and JavaScript — ready to host directly on GitHub Pages.
+A simple, zero-dependency toddler counting game built with plain HTML, CSS, JavaScript, and bundled warm voice clips in `audio/` — ready to host directly on GitHub Pages.
 
 **[Play Counting Fun!](https://dsspiegel.github.io/counting-fun-agy/)**
 

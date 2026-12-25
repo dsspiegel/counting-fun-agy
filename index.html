@@ -24,8 +24,8 @@
       --accent-mint-dark: #0A5F57;
       --accent-coral: #FF6B6B;
       --accent-coral-dark: #D94848;
-      --accent-sky: #4EA8DE;
-      --accent-sky-dark: #2B7CB3;
+      --accent-sky: #1F74BA;
+      --accent-sky-dark: #155387;
       --accent-berry: #9B5DE5;
       --accent-berry-dark: #7439BC;
       --radius-xl: 28px;
@@ -136,7 +136,7 @@
 
     .pill-btn.muted {
       background: #F4F1F8;
-      color: #9A92A8;
+      color: #5E566B;
       border-color: #DFD8E8;
       box-shadow: 0 4px 0 #D3CBD9;
     }
@@ -243,7 +243,7 @@
       box-shadow:
         0 8px 0 var(--card-shadow),
         inset 0 2px 0 #FFFFFF;
-      padding: 14px 12px;
+      padding: 18px 16px;
       overflow: hidden;
     }
 
@@ -309,8 +309,8 @@
 
     .count-badge {
       position: absolute;
-      top: -4px;
-      right: -4px;
+      top: 0;
+      right: 0;
       min-width: clamp(22px, 5vw, 30px);
       height: clamp(22px, 5vw, 30px);
       padding: 0 5px;
@@ -355,7 +355,7 @@
       font-size: clamp(72px, 20vw, 118px);
       font-weight: 900;
       line-height: 1;
-      color: #FF7B00;
+      color: #BD4F00;
       text-shadow:
         0 6px 0 #FFFFFF,
         0 10px 0 rgba(229, 130, 0, 0.25);
@@ -853,7 +853,7 @@
             <path d="M19 5a9.5 9.5 0 0 1 0 14"></path>
           </svg>
           <svg id="sound-icon-off" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" style="display:none" aria-hidden="true">
-            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="#CBC3D6" stroke="#9A92A8"></polygon>
+            <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="#B8AFC4" stroke="#5E566B"></polygon>
             <line x1="22" y1="9" x2="16" y2="15"></line>
             <line x1="16" y1="9" x2="22" y2="15"></line>
           </svg>
@@ -1408,22 +1408,39 @@
         }
       }
 
-      function fallbackSpeak(clipName, fallbackText) {
-        try {
-          const a = new Audio(`${AUDIO_DIR}${clipName}.mp3`);
-          activeFallbackAudio = a;
-          a.play().catch(() => {
-            if (!fallbackText || !('speechSynthesis' in window)) return;
-            const utter = new SpeechSynthesisUtterance(fallbackText);
+      function fallbackSpeakSequence(items, mySeq, index = 0) {
+        if (!settings.voice || mySeq !== voiceSequenceId || index >= items.length) return;
+        const { clip, text, pauseAfter = 0.08 } = items[index];
+        const next = () => {
+          if (mySeq !== voiceSequenceId || index + 1 >= items.length) return;
+          setTimeout(() => fallbackSpeakSequence(items, mySeq, index + 1), Math.round(pauseAfter * 1000));
+        };
+        const speakTextFallback = () => {
+          if (!text || !('speechSynthesis' in window) || mySeq !== voiceSequenceId) return;
+          try {
+            const utter = new SpeechSynthesisUtterance(text);
             utter.lang = 'en-US';
+            utter.onend = next;
+            utter.onerror = next;
             window.speechSynthesis.speak(utter);
-          });
-        } catch {
-          if (fallbackText && 'speechSynthesis' in window) {
-            const utter = new SpeechSynthesisUtterance(fallbackText);
-            utter.lang = 'en-US';
-            window.speechSynthesis.speak(utter);
+          } catch {
+            next();
           }
+        };
+        try {
+          const a = new Audio(`${AUDIO_DIR}${clip}.mp3`);
+          activeFallbackAudio = a;
+          a.onended = () => {
+            if (activeFallbackAudio === a) activeFallbackAudio = null;
+            next();
+          };
+          a.onerror = () => {
+            if (activeFallbackAudio === a) activeFallbackAudio = null;
+            speakTextFallback();
+          };
+          a.play().catch(speakTextFallback);
+        } catch {
+          speakTextFallback();
         }
       }
 
@@ -1433,7 +1450,7 @@
         const mySeq = voiceSequenceId;
         const ctx = getAudioCtx();
         if (!ctx) {
-          fallbackSpeak(items[0].clip, items[0].text);
+          fallbackSpeakSequence(items, mySeq);
           return;
         }
 
@@ -1442,7 +1459,7 @@
         if (mySeq !== voiceSequenceId) return;
 
         if (entries.some(e => !e)) {
-          fallbackSpeak(items[0].clip, items[0].text);
+          fallbackSpeakSequence(items, mySeq);
           return;
         }
 
@@ -1576,8 +1593,8 @@
       function computeObjectSize(count) {
         // Measure the stage's inner box (clientWidth/Height exclude borders)
         const stage = objectsGrid.parentElement;
-        const w = Math.max(240, (stage.clientWidth || window.innerWidth - 34) - 24);
-        const h = Math.max(180, (stage.clientHeight || window.innerHeight * 0.48) - 28);
+        const w = Math.max(240, (stage.clientWidth || window.innerWidth - 34) - 32);
+        const h = Math.max(180, (stage.clientHeight || window.innerHeight * 0.48) - 36);
 
         let cols = Math.min(count, 5);
         if (count <= 3) cols = count;
@@ -1864,15 +1881,28 @@
         playPopClick();
       }
 
+      let lastFocusedBeforeModal = null;
+
+      function getModalFocusables() {
+        return Array.from(
+          settingsModal.querySelectorAll('button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])')
+        ).filter(el => el.offsetParent !== null);
+      }
+
       function openSettings() {
         clearTimeout(bannerTimer);
         bannerTimer = null;
         clearTimeout(advanceTimer);
         advanceTimer = null;
+        lastFocusedBeforeModal = document.activeElement;
         syncUI();
         settingsModal.classList.add('open');
         settingsModal.setAttribute('aria-hidden', 'false');
         playPopClick();
+        requestAnimationFrame(() => {
+          const focusables = getModalFocusables();
+          if (focusables.length) focusables[0].focus();
+        });
       }
 
       function closeSettings(restartIfChanged = false) {
@@ -1881,10 +1911,20 @@
         playPopClick();
         if (restartIfChanged || targetCount > settings.maxNum || choicesEl.children.length !== Math.min(settings.choiceCount, settings.maxNum)) {
           startRound(true);
-        } else if (roundLocked && !celebrationBanner.classList.contains('show')) {
-          celebrationBanner.classList.add('show');
-          celebrationBanner.setAttribute('aria-hidden', 'false');
+        } else if (roundLocked) {
+          if (!celebrationBanner.classList.contains('show')) {
+            celebrationBanner.classList.add('show');
+            celebrationBanner.setAttribute('aria-hidden', 'false');
+          }
+          clearTimeout(advanceTimer);
+          advanceTimer = setTimeout(() => {
+            startRound(true);
+          }, 2400);
         }
+        if (lastFocusedBeforeModal && typeof lastFocusedBeforeModal.focus === 'function' && lastFocusedBeforeModal.isConnected) {
+          lastFocusedBeforeModal.focus();
+        }
+        lastFocusedBeforeModal = null;
       }
 
       function closeSettingsFromUI() {
@@ -1988,7 +2028,21 @@
       // Keyboard convenience for desktop testing/play
       window.addEventListener('keydown', (e) => {
         if (settingsModal.classList.contains('open')) {
-          if (e.key === 'Escape') closeSettingsFromUI();
+          if (e.key === 'Escape') {
+            closeSettingsFromUI();
+          } else if (e.key === 'Tab') {
+            const focusables = getModalFocusables();
+            if (!focusables.length) return;
+            const first = focusables[0];
+            const last = focusables[focusables.length - 1];
+            if (e.shiftKey && document.activeElement === first) {
+              e.preventDefault();
+              last.focus();
+            } else if (!e.shiftKey && document.activeElement === last) {
+              e.preventDefault();
+              first.focus();
+            }
+          }
           return;
         }
         if (roundLocked && (e.key === ' ' || e.key === 'Enter')) {
